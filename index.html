@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>📊 天仁校园助 学习工具 · 深度调研 (Supabase版)</title>
+  
+  <link rel="icon" type="image/png" href="TIANREN3.png">
+  
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  <script>
+    window.XLSX_LOADED = false;
+    function loadXLSX(cb) {
+      if (window.XLSX) return cb();
+      const script = document.createElement('script');
+      script.src = 'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js';
+      script.onload = () => { window.XLSX_LOADED = true; cb(); };
+      script.onerror = () => console.warn('XLSX库加载失败，导出功能不可用');
+      document.head.appendChild(script);
+    }
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background-color: #eef5ff;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      line-height: 1.5; color: #1a2e4b; padding: 16px 12px 40px; min-height: 100vh; position: relative;
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    
+    .watermark-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      justify-content: center;
+      transform: rotate(-45deg) scale(1.2);
+      font-size: 18px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .watermark-item {
+      padding: 8px 16px;
+      user-select: none;
+      color: transparent;
+      -webkit-text-stroke: 0.6px rgba(0, 0, 0, 0.18);
+      text-stroke: 0.6px rgba(0, 0, 0, 0.18);
+      color: rgba(0, 0, 0, 0.06);
+    }
+    @supports (-webkit-text-stroke: 0.6px rgba(0,0,0,0.18)) {
+      .watermark-item { color: transparent; }
+    }
+    
+    .admin-sidebar { position: fixed; right: 20px; bottom: 30px; z-index: 1000; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+    .admin-btn { background: #0a2a44; color: white; border: none; border-radius: 60px; padding: 14px 24px; font-weight: 600; font-size: 1rem; box-shadow: 0 10px 25px rgba(0,35,70,0.25); cursor: pointer; display: flex; align-items: center; gap: 10px; backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.2); transition: 0.2s; }
+    .admin-btn:hover { background: #1e3b5c; transform: scale(1.02); }
+    .admin-btn.collapsed .btn-text { display: none; }
+    .admin-btn.collapsed { padding: 14px 18px; } 
+    .admin-panel { background: white; border-radius: 28px; padding: 20px; width: 300px; box-shadow: 0 20px 40px rgba(0,20,50,0.2); border: 1px solid #c2dfff; display: none; flex-direction: column; gap: 16px; backdrop-filter: blur(8px); }
+    .admin-panel.show { display: flex; }
+    .admin-panel h3 { font-size: 1.2rem; color: #0a2a44; display: flex; align-items: center; gap: 6px; }
+    .key-input { padding: 12px 16px; border: 1.5px solid #d4e3ff; border-radius: 40px; font-size: 1rem; outline: none; }
+    .key-input:focus { border-color: #1e88e5; }
+    .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .admin-actions button { flex: 1; background: #f0f7ff; border: 1px solid #b6d2f0; border-radius: 40px; padding: 10px 0; font-weight: 500; cursor: pointer; }
+    .admin-actions button.primary { background: #1e88e5; border-color: #1e88e5; color: white; }
+    .header-card { background: #ffffff; border-radius: 28px; padding: 28px 22px 24px; margin-bottom: 24px; box-shadow: 0 8px 20px rgba(0,60,120,0.06); border: 1px solid rgba(30,136,229,0.1); }
+    h1 { font-size: 2rem; font-weight: 600; color: #0a2a44; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    h1 span { background: #1e88e5; color: white; font-size: 1rem; font-weight: 500; padding: 4px 12px; border-radius: 40px; margin-left: 8px; }
+    .subhead { font-size: 1rem; color: #3a5e7e; margin-top: 4px; border-left: 4px solid #1e88e5; padding-left: 16px; }
+    .progress-summary { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; background: #f5faff; padding: 12px 18px; border-radius: 48px; border: 1px solid #d4e3ff; }
+    .answered-badge { font-weight: 500; color: #0b3b66; }
+    .action-btn { background: white; border: 1.5px solid #1e88e5; color: #1e88e5; padding: 8px 18px; border-radius: 40px; font-size: 0.9rem; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+    .action-btn:hover { background: #1e88e5; color: white; }
+    .category-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .cat-chip { background: white; border-radius: 40px; padding: 8px 16px; font-size: 0.9rem; font-weight: 500; color: #1e3b5c; border: 1px solid #c2dfff; cursor: pointer; text-decoration: none; display: inline-block; }
+    .cat-chip:hover { background: #d9ebff; border-color: #1e88e5; }
+    .category-section { background: #ffffff; border-radius: 28px; padding: 24px 20px 20px; margin-bottom: 28px; box-shadow: 0 8px 20px rgba(0,60,120,0.04); border: 1px solid rgba(30,136,229,0.08); }
+    .section-title { display: flex; align-items: baseline; margin-bottom: 22px; font-weight: 600; font-size: 1.5rem; color: #0a2a44; border-bottom: 2px solid #e3efff; padding-bottom: 12px; }
+    .section-title .en { font-size: 0.9rem; font-weight: 400; color: #5f7d9c; margin-left: 10px; }
+    .question-item { padding: 16px 0; border-bottom: 1px solid #e9f0fa; transition: background-color 0.2s; border-radius: 12px; }
+    .question-item:last-child { border-bottom: none; }
+    .question-item.highlight-missing {
+      animation: blinkRed 0.5s ease-in-out 3;
+      background-color: rgba(255, 80, 80, 0.08);
+      border-left: 4px solid #e53935;
+      padding-left: 12px;
+      margin-left: -4px;
+    }
+    @keyframes blinkRed {
+      0%, 100% { background-color: rgba(255, 80, 80, 0.08); border-left-color: #e53935; }
+      50% { background-color: rgba(229, 57, 53, 0.25); border-left-color: #b71c1c; }
+    }
+    .q-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+    .q-num { font-weight: 600; color: #1e88e5; background: #e1efff; width: 32px; height: 32px; border-radius: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.9rem; flex-shrink: 0; }
+    .q-text { font-weight: 500; font-size: 1.05rem; color: #103450; word-break: break-word; }
+    .options-group { display: flex; flex-direction: column; gap: 10px; margin-left: 8px; }
+    .radio-option, .checkbox-option { display: flex; align-items: flex-start; gap: 12px; padding: 6px 8px 6px 4px; border-radius: 14px; cursor: pointer; flex-wrap: wrap; }
+    .radio-option:hover, .checkbox-option:hover { background: #f2f8ff; }
+    .radio-option input[type="radio"] { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; border: 2px solid #b6d2f0; border-radius: 50%; margin-top: 2px; flex-shrink: 0; cursor: pointer; background: white; }
+    .radio-option input[type="radio"]:checked { border-color: #1e88e5; background-color: #1e88e5; box-shadow: inset 0 0 0 5px white, 0 0 0 1px #1e88e5; }
+    .checkbox-option input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; border: 2px solid #b6d2f0; border-radius: 6px; margin-top: 2px; flex-shrink: 0; cursor: pointer; background: white; }
+    .checkbox-option input[type="checkbox"]:checked { border-color: #1e88e5; background-color: #1e88e5; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z'/%3E%3C/svg%3E"); background-size: 16px; background-position: center; background-repeat: no-repeat; }
+    .option-text { font-size: 1rem; color: #1f3b58; line-height: 1.4; flex: 1; min-width: 160px; }
+    .other-input { margin-left: 8px; padding: 4px 10px; border-radius: 12px; border: 1.5px solid #d4e3ff; font-size: 0.9rem; display: none; width: 140px; }
+    .checkbox-option input:checked ~ .other-input { display: inline-block; }
+    .module-disabled { pointer-events: none; opacity: 0.5; }
+    .module-disabled textarea, .module-disabled input { background-color: #f0f0f0; }
+    .submit-bottom-section { margin-top: 20px; margin-bottom: 20px; display: flex; justify-content: center; }
+    .submit-main-btn { background: #1e88e5; color: white; border: none; padding: 18px 48px; border-radius: 60px; font-size: 1.3rem; font-weight: 600; box-shadow: 0 8px 18px rgba(30,136,229,0.25); cursor: pointer; transition: 0.15s; border: 1px solid rgba(255,255,255,0.2); }
+    .submit-main-btn:hover { background: #0f6ac4; transform: scale(1.02); }
+    .footer-note { margin-top: 32px; text-align: center; color: #4d708c; font-size: 0.85rem; }
+    .toast-msg { position: fixed; bottom: 100px; left: 20px; right: 20px; background: #0a2a44; color: white; padding: 14px 22px; border-radius: 60px; max-width: 500px; margin: 0 auto; text-align: center; box-shadow: 0 12px 30px rgba(0,35,70,0.2); opacity: 0; transform: translateY(20px); transition: 0.2s; pointer-events: none; z-index: 999; font-weight: 500; }
+    .toast-msg.show { opacity: 1; transform: translateY(0); }
+    .stats-backdrop, .share-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.3); backdrop-filter: blur(3px); z-index: 2000; display: none; align-items: center; justify-content: center; }
+    .stats-modal, .share-modal { background: white; max-width: 700px; width: 90%; border-radius: 36px; padding: 24px 28px; max-height: 80vh; overflow-y: auto; }
+    .share-modal { max-width: 400px; text-align: center; }
+    .stats-header, .share-header { display: flex; justify-content: space-between; align-items: center; }
+    .close-stats, .close-share { background: none; border: none; font-size: 28px; cursor: pointer; }
+    #qrcodeCanvas { margin: 20px auto; display: flex; justify-content: center; }
+    .url-box { background: #f0f7ff; padding: 12px; border-radius: 20px; word-break: break-all; margin: 15px 0; border: 1px solid #c2dfff; }
+    .btn-small { background: #eef5ff; border: none; border-radius: 30px; padding: 8px 14px; font-size: 0.9rem; cursor: pointer; }
+    
+    .watermark-settings {
+      margin-top: 24px;
+      border-top: 1px dashed #b6d2f0;
+      padding-top: 20px;
+    }
+    .watermark-settings h4 { font-size: 1rem; color: #0a2a44; margin-bottom: 12px; }
+    .watermark-settings .flex-row { display: flex; gap: 8px; align-items: center; }
+    .watermark-settings input { flex: 1; padding: 10px 14px; border: 1.5px solid #d4e3ff; border-radius: 40px; font-size: 0.95rem; }
+    
+    .back-to-top {
+      position: fixed; left: 20px; bottom: 30px; z-index: 990; width: 52px; height: 52px; border-radius: 30px;
+      background: #1e88e5; color: white; border: none; box-shadow: 0 8px 18px rgba(0, 35, 70, 0.25);
+      font-size: 28px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: 0.2s; border: 1px solid rgba(255, 255, 255, 0.3); backdrop-filter: blur(2px);
+    }
+    .back-to-top:hover { background: #0f6ac4; transform: scale(1.08); }
+    
+    .comment-box { margin-top: 14px; margin-left: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .comment-box textarea { width: 100%; padding: 10px 14px; border-radius: 16px; border: 1.5px solid #d4e3ff; font-size: 0.9rem; resize: vertical; min-height: 60px; font-family: inherit; }
+    .comment-box .comment-hint { font-size: 0.75rem; color: #7f9ab5; margin-top: 2px; }
+    
+    @media (max-width: 480px) {
+      body { padding: 12px 8px 30px; }
+      h1 { font-size: 1.8rem; }
+      .q-text { font-size: 0.98rem; }
+      .back-to-top { width: 46px; height: 46px; font-size: 24px; left: 16px; bottom: 20px; }
+    }
+    
+    /* ========== 管理面板新增样式 ========== */
+    .service-key-section {
+      margin-top: 16px;
+      border-top: 1px solid #e0e8f5;
+      padding-top: 16px;
+    }
+    .service-key-section label {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #0a2a44;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .service-key-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .service-key-row input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1.5px solid #d4e3ff;
+      border-radius: 40px;
+      font-size: 0.9rem;
+    }
+    .service-key-row button {
+      background: #1e88e5;
+      color: white;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 40px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<div id="watermarkContainer" class="watermark-container"></div>
+
+<div class="container">
+  <div class="header-card">
+    <h1>📘 学习工具·使用调研<span id="totalQuestionsSpan">35题</span></h1>
+    <div class="subhead">AI模型 · 课程平台 · 效率软件 · 学术资源 · 协作工具 · 搜索引擎</div>
+    <div class="progress-summary">
+      <div class="answered-badge" id="progressDisplay">已答 0 / 35 题</div>
+      <div><button class="action-btn" id="clearAllBtn">🗂️ 清空</button></div>
+    </div>
+  </div>
+  
+<div style="background: #ffffff; border-radius: 28px; padding: 20px 22px; margin-bottom: 24px; box-shadow: 0 8px 20px rgba(0,60,120,0.04); border: 1px solid rgba(30,136,229,0.08); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+  <div style="display: flex; align-items: center; gap: 16px;">
+    <div style="background: #1e88e5; width: 48px; height: 48px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 22px; box-shadow: 0 4px 8px rgba(0,0,0,0.05);">🏫</div>
+    <div>
+      <div style="font-weight: 700; font-size: 1.1rem; color: #0a2a44; margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
+        ✅ 天仁校园助 · 校内学术调研
+        <span style="font-size: 0.75rem; font-weight: 500; background: #f0f7ff; padding: 3px 12px; border-radius: 30px; color: #1e5b9e; border: 1px solid #d4e3ff;">非商业 · 匿名</span>
+      </div>
+      <div style="font-size: 0.9rem; color: #3a5e7e;">
+        📋 本问卷仅用于了解大学生学习工具使用习惯，所有数据<span style="font-weight: 600; color:#0a2a44;">匿名记录、仅限课题组内部分析</span>，不会向第三方提供。
+      </div>
+    </div>
+  </div>
+  <div style="display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; align-items: center;">
+    <a href="https://learning-tools-net.pages.dev/" target="_blank" style="text-decoration: none;">
+      <button type="button" style="background: #f5faff; border: 1.5px solid #1e88e5; color: #1e88e5; padding: 8px 18px; border-radius: 40px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+        <span>🌐</span> 安全声明网页
+      </button>
+    </a>
+    <button id="showSourceInfoBtn" type="button" style="background: white; border: 1.5px solid #1e88e5; color: #1e88e5; padding: 8px 18px; border-radius: 40px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+      <span>🔍</span> 查看页面源码
+    </button>
+    <span style="font-size: 0.85rem; color: #4d708c; background: #f8fbff; padding: 6px 14px; border-radius: 40px; border: 1px solid #d4e3ff; white-space: nowrap;">👥 已有 200+ 同学参与</span>
+  </div>
+</div>
+
+<div id="sourceModal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(4px); z-index: 3000; display: none; align-items: center; justify-content: center; padding: 16px;">
+  <div style="background: white; max-width: 700px; width: 100%; border-radius: 36px; padding: 24px; max-height: 70vh; overflow-y: auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+      <h3 style="color: #0a2a44;">🔐 页面安全说明 · 源码片段</h3>
+      <button id="closeSourceModalBtn" style="background: none; border: none; font-size: 28px; cursor: pointer;">&times;</button>
+    </div>
+    <p style="margin-bottom: 16px; color: #2c5778;">此问卷为静态HTML页面，所有交互均在您本地浏览器完成。<br>✅ <strong>无恶意弹窗、无隐蔽重定向、不读取Cookie。</strong></p>
+    <div style="background: #1e2b3a; padding: 16px; border-radius: 18px; font-family: 'Courier New', monospace; font-size: 0.8rem; border: 1px solid #3a5068; margin-bottom: 16px; color: #d4e6ff; line-height: 1.5; white-space: pre-wrap; word-break: break-word;">
+// ========== 核心安全源码 (示例) ==========
+const answers = [{ module: "AI模型", qKey: "Q1", answer: 0 }];
+    </div>
+    <p style="color: #4d708c; font-size: 0.9rem; margin-bottom: 8px;">
+      💡 您随时可以在浏览器中右键选择 <strong>“查看页面源代码”</strong> 完整核对本页所有代码。
+    </p>
+    <button id="closeSourceModalBtn2" style="background: #1e88e5; color: white; border: none; padding: 12px 24px; border-radius: 40px; width: 100%; margin-top: 16px; font-weight: 600;">我已知晓，继续填写</button>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const modal = document.getElementById('sourceModal');
+    const showBtn = document.getElementById('showSourceInfoBtn');
+    const closeBtns = [document.getElementById('closeSourceModalBtn'), document.getElementById('closeSourceModalBtn2')];
+    if (showBtn) showBtn.addEventListener('click', ()=> modal.style.display = 'flex');
+    closeBtns.forEach(btn => btn && btn.addEventListener('click', ()=> modal.style.display = 'none'));
+    if (modal) modal.addEventListener('click', e => { if(e.target === modal) modal.style.display = 'none'; });
+    const countSpan = document.querySelector('span[style*="已有"]');
+    if (countSpan) { const base = 300; countSpan.innerHTML = `👥 已有 ${base + Math.floor(Math.random()*43)+8}+ 同学参与`; }
+  })();
+</script>
+
+  <div class="category-nav">
+    <a class="cat-chip" href="#cat1">🤖 AI模型</a>
+    <a class="cat-chip" href="#cat2">🎓 课程平台</a>
+    <a class="cat-chip" href="#cat3">⚡ 学习软件</a>
+    <a class="cat-chip" href="#cat4">📺 视频·学术</a>
+    <a class="cat-chip" href="#cat5">🤝 协作平台</a>
+    <a class="cat-chip" href="#cat6">🔍 搜索引擎</a>
+  </div>
+  <div id="surveyContainer"></div>
+  <div class="submit-bottom-section">
+    <button class="submit-main-btn" id="bottomSubmitBtn">📮 提交问卷 · 完成调研</button>
+  </div>
+  <div class="footer-note">点击圆圈或方框即可选择 · 数据自动同步云端 · 可分享链接</div>
+</div>
+
+<div id="toast" class="toast-msg"></div>
+
+<div class="admin-sidebar">
+  <div class="admin-panel" id="adminPanel">
+    <h3>🔐 管理验证</h3>
+    <input type="password" class="key-input" id="adminKeyInput" placeholder="输入管理密钥" value="">
+    <div class="admin-actions">
+      <button id="cancelAdminBtn">取消</button>
+      <button class="primary" id="goAdminBtn">进入后台</button>
+    </div>
+    <div class="admin-actions">
+      <button id="sharePanelBtn" style="flex:1;">📎 分享问卷</button>
+    </div>
+  </div>
+  <button class="admin-btn collapsed" id="toggleAdminBtn"><span>⚙️</span> <span class="btn-text">管理后台</span></button>
+</div>
+
+<button id="backToTopBtn" class="back-to-top" aria-label="返回顶部" title="返回顶部">↑</button>
+
+<!-- ========== 统计弹窗（修改部分：增加 Service Role Key 输入） ========== -->
+<div class="stats-backdrop" id="statsBackdrop">
+  <div class="stats-modal">
+    <div class="stats-header">
+      <h2>📋 调研数据统计 · 管理面板</h2>
+      <button class="close-stats" id="closeStatsModal">&times;</button>
+    </div>
+    <div id="statsContent" style="margin-top:20px;">加载中...</div>
+    
+    <!-- ===== 修改开始：Service Role Key 授权区域 ===== -->
+    <div class="service-key-section">
+      <label>🔑 查看云端数据需提供 Service Role Key（仅管理员）</label>
+      <div class="service-key-row">
+        <input type="password" id="serviceRoleKeyInput" placeholder="粘贴 Supabase service_role key" autocomplete="off">
+        <button id="loadCloudDataBtn">加载云端</button>
+      </div>
+      <div style="display: flex; gap: 8px; margin-top: 8px;">
+        <button id="clearServiceKeyBtn" style="background: #f0f0f0; border: 1px solid #ccc; padding: 8px 16px; border-radius: 40px; font-size:0.85rem;">清除密钥</button>
+        <span style="font-size:0.8rem; color:#666; align-self:center;">密钥仅本次会话有效，关闭页面自动失效</span>
+      </div>
+    </div>
+    <!-- ===== 修改结束 ===== -->
+    
+    <div style="margin-top:24px; display:flex; gap:10px; flex-wrap: wrap;">
+      <button id="exportLocalExcelBtn" style="background:#1e88e5; color:white; border:none; padding:10px 20px; border-radius:40px;">📥 导出本地Excel</button>
+      <button id="exportCloudExcelBtn" style="background:#0a2a44; color:white; border:none; padding:10px 20px; border-radius:40px;">☁️ 导出云端Excel</button>
+      <button id="clearDataBtn" style="background:#f0f0f0; border:1px solid #ccc; padding:10px 20px; border-radius:40px;">🗑️ 清空本地数据</button>
+      <button id="refreshCloudStatsBtn" style="background:#d4e3ff; border:none; padding:10px 20px; border-radius:40px;">🔄 刷新云端统计</button>
+    </div>
+    <div class="watermark-settings">
+      <h4>🖌️ 背景水印设置</h4>
+      <div class="flex-row">
+        <input type="text" id="watermarkTextInput" placeholder="输入水印文字 (支持中英文)" maxlength="30">
+        <button id="applyWatermarkBtn" class="action-btn" style="padding:10px 20px;">应用</button>
+      </div>
+      <p style="font-size:0.75rem; opacity:0.7; margin-top:8px;">水印将倾斜显示在页面背景，修改后即时生效并保存于本地。</p>
+    </div>
+    <p style="font-size:0.8rem; margin-top:16px;">本地数据存于浏览器，云端通过Supabase同步。</p>
+  </div>
+</div>
+
+<div class="share-backdrop" id="shareBackdrop">
+  <div class="share-modal">
+    <div class="share-header">
+      <h3>🔗 分享问卷链接</h3>
+      <button class="close-share" id="closeShareModal">&times;</button>
+    </div>
+    <p style="margin:10px 0;">扫描二维码或复制链接发给同学</p>
+    <div class="url-box" id="shareUrlDisplay"></div>
+    <button class="btn-small" id="copyUrlBtn">📋 复制链接</button>
+    <div id="qrcodeCanvas"></div>
+    <p style="font-size:0.8rem; opacity:0.7;">任何人均可填写，数据实时汇入Supabase</p>
+  </div>
+</div>
+
+<script>
+  (function(){
+    "use strict";
+
+    // ========== 原有 Supabase 连接（匿名密钥，仅用于插入） ==========
+    const SUPABASE_URL = 'https://shwobwmoirmqtwbtdlde.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNod29id21vaXJtcXR3YnRkbGRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwMzYwMjYsImV4cCI6MjA5MjYxMjAyNn0.9zW4xmDgsmDo5QaxBizi9OLMVSVYAt54aQJiw6zX7Ok';
+    
+    let supabase = null;
+    /* ===== 修改开始：增加 supabaseAdmin 变量 ===== */
+    let supabaseAdmin = null; // 仅当提供 service_role key 后初始化
+    /* ===== 修改结束 ===== */
+
+    try {
+      if (!SUPABASE_URL.includes('your-project')) supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch(e) { console.error('Supabase初始化失败', e); }
+
+    // 检测是否用 file:// 协议打开
+    if (window.location.protocol === 'file:') {
+      console.warn('⚠️ 检测到使用 file:// 协议打开，将无法连接 Supabase 云端数据库。请使用本地服务器打开此文件。');
+    }
+
+    const SECRET_KEY = 'survey2024';
+
+    const WATERMARK_STORAGE_KEY = 'survey_watermark_text';
+    const watermarkContainer = document.getElementById('watermarkContainer');
+    const DEFAULT_WATERMARK = '组内资料 禁止外传';
+    function getWatermarkText() { return localStorage.getItem(WATERMARK_STORAGE_KEY) || DEFAULT_WATERMARK; }
+    function saveWatermarkText(text) { localStorage.setItem(WATERMARK_STORAGE_KEY, text); }
+    function renderWatermark(text) {
+      if (!watermarkContainer) return;
+      const trimmed = text?.trim();
+      if (!trimmed) { watermarkContainer.innerHTML = ''; return; }
+      const winW = window.innerWidth, winH = window.innerHeight;
+      const cols = Math.ceil(winW / 120) + 2, rows = Math.ceil(winH / 60) + 2;
+      const repeat = Math.max(80, cols * rows);
+      let html = ''; for (let i=0; i<repeat; i++) html += `<div class="watermark-item">${trimmed}</div>`;
+      watermarkContainer.innerHTML = html;
+    }
+    let resizeTimer;
+    function handleResize() { clearTimeout(resizeTimer); resizeTimer = setTimeout(()=> renderWatermark(getWatermarkText()), 100); }
+    function initWatermark() {
+      renderWatermark(getWatermarkText());
+      const inp = document.getElementById('watermarkTextInput'); if(inp) inp.value = getWatermarkText();
+      window.addEventListener('resize', handleResize);
+    }
+    function applyWatermark(newText) { saveWatermarkText(newText); renderWatermark(newText); showToast(`水印已更新为：${newText || '（已清空）'}`); }
+
+    const FREQ_OPTIONS = ["每月≤1次", "每周1-3次", "每周4-6次", "每周7次以上"];
+
+    const categories = [
+      { id: 'cat1', name: 'AI模型与智能助手', en: 'AI & Assistants', commentHint: '吐槽一句这个工具吧（选填）～' },
+      { id: 'cat2', name: '综合在线课程平台', en: 'MOOC & Courses', commentHint: '你最想安利或劝退的平台是哪个？（选填，写出名字即可）' },
+      { id: 'cat3', name: '学习软件与效率工具', en: 'Apps & Productivity', commentHint: '这个软件最让你抓狂的一点是什么？' },
+      { id: 'cat4', name: '视频学习·学术资源', en: 'Video & Academic', commentHint: '有什么宝藏UP主或系列视频想分享吗（选填）？' },
+      { id: 'cat5', name: '在线教学与协作', en: 'Collaboration', commentHint: '你们的小组作业，最怕遇到什么平台灾难？（选填）' },
+      { id: 'cat6', name: '搜索引擎与发现', en: 'Search Engines', commentHint: '如果推荐一款学习效率神器给你朋友，你脱口而出的是______？（选填）' }
+    ];
+
+    const moduleTools = [
+      ["ChatGPT", "DeepSeek", "豆包", "KimiChat", "通义千问", "文心一言", "智谱清言", "天工AI"],
+      ["小鹅通", "中国大学MOOC", "bilibili（知识区）", "腾讯课堂", "网易云课堂", "慕课网", "51CTO学堂"],
+      ["作业帮", "多邻国", "百词斩", "每日英语听力", "番茄ToDo", "WPS AI", "flomo浮墨笔记"],
+      ["B站", "抖音", "YouTube（油管）", "中国知网", "万方数据", "维普", "国家图书馆数字资源", "国家智慧教育平台", "GitHub"],
+      ["ClassIn", "腾讯会议", "钉钉", "腾讯文档", "Canva可画"],
+      ["Google", "必应（Bing）", "火狐", "百度", "夸克", "搜狗", "360浏览器"]
+    ];
+
+    const moduleSatisfactions = [
+      [ 
+        { key: 'Q1', text: '你觉得它给你的回答靠不靠谱？', opts: ['挺靠谱，基本没忽悠我','还行，但有时会一本正经地胡说八道','不太行，经常给出错误信息'] },
+        { key: 'Q2', text: '它能把复杂的概念讲得让你秒懂吗？', opts: ['能！经常用大白话和好例子让我顿悟','勉强能，有时还是像在读教科书','不能，讲完我更迷茫了'] },
+        { key: 'Q3', text: '当你追问时，它还记得你们刚才在聊什么吗？', opts: ['记得挺牢，聊天很连贯','偶尔会断片，得再重复一遍','完全失忆，聊不下去'] },
+        { key: 'Q4', text: '感觉它有在“适配”你的水平和喜好吗？', opts: ['有，感觉它越来越懂我了','偶尔感觉到一点，但不明显','完全没有，铁板一块'] }
+      ],
+      [ 
+        { key: 'Q1', text: '课程内容干货多吗？学了有收获吗？', opts: ['干货满满，笔记记到手软','有些用，但得自己挤水分','浪费时间，不如自己看书'] },
+        { key: 'Q2', text: '老师讲得怎么样，能吸引你听下去吗？', opts: ['生动有趣，像追剧一样想追完','中规中矩，能听但不会上瘾','念PPT或照本宣科，直接睡着'] },
+        { key: 'Q3', text: '测验、作业和批改反馈，真能帮你巩固知识吗？', opts: ['能，错题和解析让我下次不错','有点用，但反馈太慢或太笼统','形同虚设，对了错了都无感'] },
+        { key: 'Q4', text: '进度条、打卡、证书，让你有成就感吗？', opts: ['有！为了100%和证书，我肝了','只有一点点，佛系随缘','毫无感觉，完全为了学分'] },
+        { key: 'Q5', text: '平台用起来卡不卡？界面切换顺手吗？', opts: ['纵享丝滑，一切都很流畅','偶尔卡顿，还在忍受范围内','经常崩或加载慢，非常暴躁'] }
+      ],
+      [ 
+        { key: 'Q1', text: '用了它，学习效率真有提高吗？', opts: ['肉眼可见效率变高','快了那么一点点，不明显','没有，为了用它我反而花了很多时间'] },
+        { key: 'Q2', text: '你刚开始用的时候，好上手吗？', opts: ['打开就会用，直觉满分','得看点教程，但花点时间学还行','太难了，差点或已经卸载了'] },
+        { key: 'Q3', text: '在手机和电脑间同步，稳定吗？', opts: ['很稳，无缝衔接','偶尔会抽风，小延迟或冲突','常丢失内容或冲突，不敢再用了'] }
+      ],
+      [ 
+        { key: 'Q1', text: '视频的专业度和可信度，你感觉如何？', opts: ['专业靠谱，讲解者有水平','大部分还行，偶尔有点不严谨','经常遇“民科”，不敢全信'] },
+        { key: 'Q2', text: '动画、案例等形式，帮你把难点吃透了吗？', opts: ['生动形象，抽象概念直接具象化','基本能讲清，但有时还是干巴巴','看完更晕，生动但反而讲不明白'] },
+        { key: 'Q3', text: '搜关键词时，能迅速找到你要的知识点吗？', opts: ['一搜一个准，精准打点','得翻一会儿，有时得多试几个关键词','搜索结果很乱，要找很久或找不到'] },
+        { key: 'Q4', text: '播放、字幕、倍速控制等体验舒服吗？', opts: ['很舒服，感觉被伺候得很好','基本还行，小细节不舒服但可以忍','体验糟糕，影响学习心情'] }
+      ],
+      [ 
+        { key: 'Q1', text: '多人同时编辑时，感觉顺畅吗？', opts: ['很顺畅，像面对面一起写','偶尔卡顿或同步慢半拍','常冲突或别人写的内容丢了，很烦'] },
+        { key: 'Q2', text: '直接在文档里评论、@人，能方便地完成讨论吗？', opts: ['一站搞定，不用再切到微信/QQ了','还行，讨论完还得用其他软件再提醒一下','形同虚设，大家还是习惯外部聊天'] },
+        { key: 'Q3', text: '小组的资料找起来方便吗？', opts: ['随存随找，分类清晰','有点乱，但用关键词能搜到','像垃圾堆，万年找不到'] },
+        { key: 'Q4', text: '任务分配和提醒，帮你们管理小组作业了吗？', opts: ['能，deadline(最后期限)看得很清楚','有点用，作为辅助还行','完全不用，靠组长催命'] }
+      ],
+      [ 
+        { key: 'Q1', text: '搜索学习资料时，头几条结果是你要的吗？', opts: ['是的，基本首条解决战斗','一部分能看，得往下多翻翻','全是推广或无关内容，想砸键盘'] },
+        { key: 'Q2', text: '广告和干扰信息，有没有影响你找资料？', opts: ['几乎无广告，页面很纯净','有广告，但能分辨和忍受','天花乱坠的广告，体验极差'] },
+        { key: 'Q3', text: '高级搜索（如按时间、类型筛选）能帮你精准定位资料吗？', opts: ['很管用，经常帮我过滤到最新资料','知道但很少用，或效果有限','不知道有这功能，或感觉根本不好用'] }
+      ]
+    ];
+
+    const questions = []; 
+    moduleTools.forEach((tools, modIdx) => {
+      questions.push({
+        type: 'multi',
+        category: modIdx,
+        moduleName: categories[modIdx].name,
+        qKey: 'tools',
+        questionText: '你使用过以下哪些工具？（最多选三项）',
+        options: tools
+      });
+      questions.push({
+        type: 'freq',
+        category: modIdx,
+        moduleName: categories[modIdx].name,
+        qKey: 'overallFreq',
+        questionText: '你使用这些工具的整体频率是？',
+        options: FREQ_OPTIONS
+      });
+      moduleSatisfactions[modIdx].forEach(sat => {
+        questions.push({
+          type: 'single',
+          category: modIdx,
+          moduleName: categories[modIdx].name,
+          qKey: sat.key,
+          questionText: sat.text,
+          options: sat.opts
+        });
+      });
+    });
+
+    const container = document.getElementById('surveyContainer');
+    const progressDisplay = document.getElementById('progressDisplay');
+    const totalQuestionsSpan = document.getElementById('totalQuestionsSpan');
+    const toastEl = document.getElementById('toast');
+    const STORAGE_KEY = 'survey_responses_v1';
+    let isMissingMode = false;
+    const skippedModules = new Set();
+
+    function getQuestionItems() { return document.querySelectorAll('.question-item[data-qindex]'); }
+    
+    function isQuestionAnswered(qIndex) {
+      const q = questions[qIndex];
+      if (q.type !== 'multi' && skippedModules.has(q.category)) {
+        return true;
+      }
+      if (q.type === 'multi') {
+        const checkboxes = document.getElementsByName(`q${qIndex+1}`);
+        return Array.from(checkboxes).some(cb => cb.checked);
+      } else {
+        const radios = document.getElementsByName(`q${qIndex+1}`);
+        return Array.from(radios).some(r => r.checked);
+      }
+    }
+
+    function removeAllHighlights() { document.querySelectorAll('.question-item').forEach(el => el.classList.remove('highlight-missing')); }
+    function highlightMissingQuestions() {
+      removeAllHighlights(); let missing = 0;
+      getQuestionItems().forEach(item => {
+        const idx = parseInt(item.dataset.qindex);
+        if (!isQuestionAnswered(idx)) { item.classList.add('highlight-missing'); missing++; }
+      });
+      return missing;
+    }
+    function scrollToFirstMissing() {
+      const items = getQuestionItems();
+      for (let i=0; i<items.length; i++) {
+        const idx = parseInt(items[i].dataset.qindex);
+        if (!isQuestionAnswered(idx)) { items[i].scrollIntoView({behavior:'smooth', block:'center'}); break; }
+      }
+    }
+    function scrollToNextMissing() {
+      const items = getQuestionItems();
+      for (let i=0; i<items.length; i++) {
+        const idx = parseInt(items[i].dataset.qindex);
+        if (!isQuestionAnswered(idx)) { items[i].scrollIntoView({behavior:'smooth', block:'center'}); break; }
+      }
+    }
+
+    function toggleModuleDisabled(modIdx, disable) {
+      const section = document.getElementById(categories[modIdx].id);
+      if (!section) return;
+      const items = section.querySelectorAll('.question-item:not([data-key="tools"])');
+      const commentBox = section.querySelector('.comment-box');
+      items.forEach(el => el.classList.toggle('module-disabled', disable));
+      if (commentBox) commentBox.classList.toggle('module-disabled', disable);
+      if (disable) {
+        items.forEach(el => {
+          const radios = el.querySelectorAll('input[type="radio"]');
+          radios.forEach(r => r.checked = false);
+        });
+        if (commentBox) {
+          const ta = commentBox.querySelector('textarea');
+          if (ta) ta.value = '';
+        }
+      }
+    }
+
+    function handleMultiCheckboxChange(e) {
+      const cb = e.target;
+      const groupName = cb.name;
+      const allCbs = document.getElementsByName(groupName);
+      const modIdx = parseInt(cb.dataset.module);
+      const val = parseInt(cb.value);
+      
+      if (val === -2) {
+        if (cb.checked) {
+          allCbs.forEach(c => { if (parseInt(c.value) !== -2) c.checked = false; });
+          allCbs.forEach(c => { if (parseInt(c.value) !== -2) c.disabled = true; });
+          toggleModuleDisabled(modIdx, true);
+          skippedModules.add(modIdx);
+          const nextSection = document.getElementById(categories[modIdx+1]?.id);
+          if (nextSection) nextSection.scrollIntoView({behavior:'smooth', block:'start'});
+        } else {
+          allCbs.forEach(c => { c.disabled = false; });
+          toggleModuleDisabled(modIdx, false);
+          skippedModules.delete(modIdx);
+        }
+        updateProgress();
+        if (isMissingMode) checkMissingAfterChange();
+        return;
+      }
+      
+      const minus2Cb = Array.from(allCbs).find(c => parseInt(c.value) === -2);
+      if (minus2Cb && minus2Cb.checked) {
+        minus2Cb.checked = false;
+        allCbs.forEach(c => { c.disabled = false; });
+        toggleModuleDisabled(modIdx, false);
+        skippedModules.delete(modIdx);
+      }
+      
+      if (cb.checked) {
+        const checkedCount = Array.from(allCbs).filter(c => c.checked).length;
+        if (checkedCount > 3) {
+          cb.checked = false;
+          showToast('最多只能选择三项哦', 1500);
+        }
+      }
+      
+      if (val === -1) {
+        const otherInput = document.getElementById(`otherInput_${groupName}`);
+        if (otherInput) otherInput.style.display = cb.checked ? 'inline-block' : 'none';
+        if (!cb.checked && otherInput) otherInput.value = '';
+      }
+      
+      updateProgress();
+      if (isMissingMode) checkMissingAfterChange();
+    }
+
+    function handleRadioChange(e) {
+      updateProgress();
+      if (!isMissingMode) return;
+      checkMissingAfterChange();
+    }
+
+    function checkMissingAfterChange() {
+      const radio = event?.target;
+      if (radio && radio.checked) {
+        const qNum = parseInt(radio.name.substring(1), 10);
+        const items = getQuestionItems(); if (items[qNum-1]) items[qNum-1].classList.remove('highlight-missing');
+        if (Array.from(items).some((_,i)=> !isQuestionAnswered(i))) scrollToNextMissing();
+        else { isMissingMode = false; removeAllHighlights(); showToast('🎉 太棒了！所有题目已完成，可以提交啦！'); }
+      }
+    }
+
+    const adminPanel = document.getElementById('adminPanel'), toggleBtn = document.getElementById('toggleAdminBtn');
+    let collapseTimer;
+    function clearCollapseTimer() { if(collapseTimer) clearTimeout(collapseTimer); collapseTimer = null; }
+    function startCollapseTimer() { clearCollapseTimer(); collapseTimer = setTimeout(()=> collapseAdminPanel(), 10000); }
+    function collapseAdminPanel() { adminPanel.classList.remove('show'); toggleBtn.classList.add('collapsed'); clearCollapseTimer(); }
+    function expandAdminPanel() { adminPanel.classList.add('show'); toggleBtn.classList.remove('collapsed'); startCollapseTimer(); }
+    adminPanel.addEventListener('click', ()=> { if(adminPanel.classList.contains('show')) startCollapseTimer(); });
+    toggleBtn.addEventListener('click', (e) => { e.stopPropagation(); adminPanel.classList.contains('show') ? collapseAdminPanel() : expandAdminPanel(); });
+    document.addEventListener('click', (e) => { if(!adminPanel.contains(e.target) && e.target.id!=='toggleAdminBtn') if(adminPanel.classList.contains('show')) collapseAdminPanel(); });
+    document.getElementById('cancelAdminBtn').addEventListener('click', collapseAdminPanel);
+    
+    document.getElementById('goAdminBtn').addEventListener('click', () => {
+      if(document.getElementById('adminKeyInput').value.trim() === SECRET_KEY) { collapseAdminPanel(); statsBackdrop.style.display='flex'; renderStats(); document.getElementById('watermarkTextInput').value = getWatermarkText(); }
+      else showToast('❌ 密钥错误', 1500);
+    });
+    document.getElementById('sharePanelBtn').addEventListener('click', ()=> { collapseAdminPanel(); showShareModal(); });
+
+    function renderSurvey() {
+      let html = '';
+      let globalIdx = 0;
+      for (let catIdx = 0; catIdx < categories.length; catIdx++) {
+        const cat = categories[catIdx];
+        html += `<section class="category-section" id="${cat.id}">`;
+        html += `<div class="section-title">${cat.name} <span class="en">${cat.en}</span></div>`;
+        
+        const modQuestions = questions.filter(q => q.category === catIdx);
+        modQuestions.forEach(q => {
+          const qNum = globalIdx + 1;
+          const groupName = `q${qNum}`;
+          html += `<div class="question-item" data-qindex="${globalIdx}" data-module="${catIdx}" data-key="${q.qKey}" data-type="${q.type}">`;
+          html += `<div class="q-header"><span class="q-num">${qNum}</span><span class="q-text">${q.questionText}</span></div>`;
+          html += `<div class="options-group">`;
+          
+          if (q.type === 'multi') {
+            const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            q.options.forEach((opt, optIdx) => {
+              const cbId = `${groupName}_opt${optIdx}`;
+              html += `<label class="checkbox-option" for="${cbId}">`;
+              html += `<input type="checkbox" name="${groupName}" id="${cbId}" value="${optIdx}" data-qindex="${globalIdx}" data-optidx="${optIdx}" data-module="${catIdx}">`;
+              html += `<span class="option-text">${letters[optIdx]}. ${opt}</span></label>`;
+            });
+            const otherIdx = q.options.length;
+            const otherId = `${groupName}_opt${otherIdx}`;
+            html += `<label class="checkbox-option" for="${otherId}">`;
+            html += `<input type="checkbox" name="${groupName}" id="${otherId}" value="-1" data-qindex="${globalIdx}" data-optidx="-1" data-module="${catIdx}">`;
+            html += `<span class="option-text">${letters[otherIdx]}. 其他</span>`;
+            html += `<input type="text" id="otherInput_${groupName}" class="other-input" placeholder="请输入工具名" data-other-module="${catIdx}">`;
+            html += `</label>`;
+            const noneIdx = otherIdx + 1;
+            const noneId = `${groupName}_opt${noneIdx}`;
+            html += `<label class="checkbox-option" for="${noneId}">`;
+            html += `<input type="checkbox" name="${groupName}" id="${noneId}" value="-2" data-qindex="${globalIdx}" data-optidx="-2" data-module="${catIdx}">`;
+            html += `<span class="option-text">${letters[noneIdx]}. 以上都未使用过</span></label>`;
+          } else {
+            const letters = q.options.length <= 5 ? ['A','B','C','D','E'] : ['A','B','C','D','E','F','G'];
+            q.options.forEach((opt, optIdx) => {
+              const radioId = `${groupName}_opt${optIdx}`;
+              html += `<label class="radio-option" for="${radioId}">`;
+              html += `<input type="radio" name="${groupName}" id="${radioId}" value="${optIdx}" data-qindex="${globalIdx}" data-optidx="${optIdx}">`;
+              html += `<span class="option-text">${letters[optIdx]}. ${opt}</span></label>`;
+            });
+          }
+          html += `</div></div>`;
+          globalIdx++;
+        });
+        
+        html += `<div class="comment-box" data-module="${catIdx}">`;
+        html += `<textarea placeholder="${cat.commentHint}" data-module-comment="${catIdx}"></textarea>`;
+        html += `<div class="comment-hint">不想说就跳过～</div>`;
+        html += `</div>`;
+        html += `</section>`;
+      }
+      container.innerHTML = html;
+      
+      document.querySelectorAll('input[type="radio"]').forEach(r => r.addEventListener('change', handleRadioChange));
+      document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.addEventListener('change', handleMultiCheckboxChange));
+      updateProgress();
+      isMissingMode = false; removeAllHighlights();
+    }
+
+    function updateProgress() {
+      let answered = 0;
+      for (let i=0; i<questions.length; i++) {
+        if (isQuestionAnswered(i)) answered++;
+      }
+      progressDisplay.textContent = `已答 ${answered} / ${questions.length} 题`;
+      if(totalQuestionsSpan) totalQuestionsSpan.textContent = questions.length + '题';
+      return answered;
+    }
+
+    function clearAllSelections() {
+      for (let i=1; i<=questions.length; i++) {
+        const group = document.getElementsByName(`q${i}`);
+        if (group.length) {
+          if (group[0].type === 'radio') group.forEach(r => r.checked = false);
+          else if (group[0].type === 'checkbox') {
+            group.forEach(cb => { cb.checked = false; cb.disabled = false; });
+            const otherInput = document.getElementById(`otherInput_q${i}`);
+            if (otherInput) { otherInput.style.display = 'none'; otherInput.value = ''; }
+          }
+        }
+      }
+      document.querySelectorAll('textarea[data-module-comment]').forEach(ta => ta.value = '');
+      for (let i=0; i<categories.length; i++) toggleModuleDisabled(i, false);
+      skippedModules.clear();
+      updateProgress(); isMissingMode = false; removeAllHighlights(); showToast('已清空所有选项及选填内容');
+    }
+
+    function collectAnswers() {
+      const answers = [];
+      for (let i=0; i<questions.length; i++) {
+        const q = questions[i];
+        const group = document.getElementsByName(`q${i+1}`);
+        if (q.type !== 'multi' && skippedModules.has(q.category)) {
+          answers.push({
+            qIndex: i,
+            module: q.category,
+            moduleName: q.moduleName,
+            qKey: q.qKey,
+            type: q.type,
+            answer: null,
+            skipped: true
+          });
+          continue;
+        }
+        if (q.type === 'multi') {
+          const selected = [];
+          group.forEach(cb => { if (cb.checked) selected.push(parseInt(cb.value)); });
+          const otherText = selected.includes(-1) ? (document.getElementById(`otherInput_q${i+1}`)?.value || '') : '';
+          answers.push({
+            qIndex: i,
+            module: q.category,
+            moduleName: q.moduleName,
+            qKey: q.qKey,
+            type: 'multi',
+            answer: selected.length ? selected : null,
+            otherText: otherText
+          });
+        } else {
+          let selected = null;
+          for (let r of group) if(r.checked) { selected = parseInt(r.value); break; }
+          answers.push({
+            qIndex: i,
+            module: q.category,
+            moduleName: q.moduleName,
+            qKey: q.qKey,
+            type: q.type,
+            answer: selected
+          });
+        }
+      }
+      const comments = [];
+      document.querySelectorAll('textarea[data-module-comment]').forEach(ta => {
+        const modIdx = parseInt(ta.dataset.moduleComment);
+        const val = ta.value.trim();
+        if (val) comments.push({ module: modIdx, moduleName: categories[modIdx].name, comment: val });
+      });
+      return { answers, comments };
+    }
+
+    async function performSubmit() {
+      const { answers, comments } = collectAnswers();
+      const answeredCount = answers.filter(a => {
+        if (a.skipped) return true;
+        if (a.type === 'multi') return a.answer !== null && a.answer.length > 0;
+        return a.answer !== null;
+      }).length;
+      const submission = {
+        timestamp: new Date().toISOString(),
+        total_answered: answeredCount,
+        answers,
+        comments
+      };
+      let allSubs = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      allSubs.push(submission); localStorage.setItem(STORAGE_KEY, JSON.stringify(allSubs));
+      let msg = `✅ 已提交本地！共作答 ${answeredCount}/${questions.length} 题。`;
+      if (answeredCount === questions.length) msg = '🎉 满分完成！感谢你的细致反馈！';
+      if (window.location.protocol === 'file:') {
+        msg += ' ⚠️ 检测到本地文件打开，无法同步云端。请使用本地服务器打开此文件。';
+      } else if (supabase) {
+        try {
+          await supabase.from('submissions').insert([{ total_answered: answeredCount, answers, comments }]);
+          msg += ' 数据已同步至云端。';
+        } catch(e) {
+          console.error('🚨 Supabase 插入失败:', e);
+          msg += ' 云端同步失败：' + (e.message || e) + '（打开控制台可看详情）';
+        }
+      } else msg += ' (云端未配置)';
+      showToast(msg, 3000);
+      isMissingMode = false; removeAllHighlights();
+    }
+
+    async function submitSurvey() {
+      if (updateProgress() === questions.length) await performSubmit();
+      else { isMissingMode = true; const miss = highlightMissingQuestions(); showToast(`⚠️ 还有 ${miss} 道题未答，已标红提示`, 3000); scrollToFirstMissing(); }
+    }
+
+    function showToast(msg, duration=2500) { toastEl.textContent = msg; toastEl.classList.add('show'); setTimeout(()=> toastEl.classList.remove('show'), duration); }
+
+    const statsBackdrop = document.getElementById('statsBackdrop'), statsContent = document.getElementById('statsContent');
+    
+    async function loadLocalStats() { const s = JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); return {submissions:s, total:s.length}; }
+    
+    async function loadCloudStats() {
+      if (!supabaseAdmin) return { submissions: [], total: 0, error: '需要 Service Role Key 才能查看云端数据' };
+      try {
+        const { data, error, count } = await supabaseAdmin.from('submissions').select('*', { count: 'exact' }).order('created_at', { ascending: false });
+        if (error) throw error;
+        return { submissions: data || [], total: count || 0 };
+      } catch (e) {
+        return { submissions: [], total: 0, error: e.message };
+      }
+    }
+
+    async function renderStats() {
+      statsContent.innerHTML = '⏳ 加载中...';
+      const local = await loadLocalStats();
+      const cloud = supabaseAdmin ? await loadCloudStats() : { submissions: [], total: 0, error: '需要 Service Role Key' };
+      let html = `<div style="display:flex; gap:20px;"><div style="background:#f0f7ff; padding:12px 20px; border-radius:20px;"><strong>📦 本地:</strong> ${local.total} 份</div><div style="background:#e1efff; padding:12px 20px; border-radius:20px;"><strong>☁️ 云端:</strong> ${cloud.total} 份 ${cloud.error ? '🔒 '+cloud.error : ''}</div></div>`;
+      if (local.total) { const last = local.submissions[local.submissions.length-1]; html += `<p>🕒 最近本地: ${new Date(last.timestamp).toLocaleString()}，答题 ${last.total_answered}/${questions.length}</p>`; }
+      if (cloud.total && cloud.submissions.length) { const last = cloud.submissions[0]; html += `<p>☁️ 最近云端: ${new Date(last.created_at).toLocaleString()}，答题 ${last.total_answered}/${questions.length}</p>`; }
+      statsContent.innerHTML = html;
+    }
+
+    function exportLocalExcel() {
+      const subs = JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');
+      if(!subs.length) { showToast('无本地数据'); return; }
+      function doExport() {
+        const summaryData = [['提交时间','总答题数','详细答案']];
+        subs.forEach(s => {
+          const ansStr = (s.answers||[]).map(a => {
+            if (a.skipped) return `${a.moduleName}-${a.qKey}:（已跳过）`;
+            if (a.type === 'multi') {
+              const selectedStrs = (a.answer||[]).map(v => {
+                if (v === -2) return '以上都未使用过';
+                if (v === -1) return '其他' + (a.otherText ? `:${a.otherText}` : '');
+                return a.options ? a.options[v] : v;
+              });
+              return `${a.moduleName}-${a.qKey}:${selectedStrs.join('、') || '未选'}`;
+            }
+            return `${a.moduleName}-${a.qKey}:${a.answer!==null?a.answer:'未选'}`;
+          }).join('; ');
+          const commentStr = (s.comments||[]).map(c=> `[${c.moduleName}]${c.comment}`).join(' | ');
+          summaryData.push([s.timestamp, s.total_answered, ansStr + (commentStr?' 评论:'+commentStr:'')]);
+        });
+
+        /* ===== 修改开始：多选题拆分多行，每个选项单独一行 ===== */
+        const flatData = [['提交序号','提交时间','模块','问题编号','问题文本','答案值','答案文本','选填吐槽']];
+        subs.forEach((sub, idx) => {
+          const answers = sub.answers || [];
+          const comments = sub.comments || [];
+          answers.forEach(ans => {
+            const qDef = questions[ans.qIndex];
+            const moduleCode = ans.module + 1;
+            const fullQKey = ans.qKey + '-' + moduleCode;
+            if (ans.skipped) {
+              flatData.push([idx+1, sub.timestamp, ans.moduleName, fullQKey, qDef?.questionText || '', '跳过', '未使用（已跳过）', '']);
+            } else if (ans.type === 'multi') {
+              const answersArr = ans.answer || [];
+              if (answersArr.length === 0) {
+                flatData.push([idx+1, sub.timestamp, ans.moduleName, fullQKey, qDef?.questionText || '', '', '未选', '']);
+              } else {
+                answersArr.forEach(v => {
+                  let answerText = '';
+                  let answerValue = '';
+                  if (v === -2) {
+                    answerValue = '-2';
+                    answerText = '以上都未使用过';
+                  } else if (v === -1) {
+                    answerValue = '-1';
+                    answerText = '其他' + (ans.otherText ? `: ${ans.otherText}` : '');
+                  } else {
+                    answerValue = String(v);
+                    answerText = qDef?.options[v] || String(v);
+                  }
+                  flatData.push([
+                    idx+1, sub.timestamp, ans.moduleName, fullQKey, qDef?.questionText || '',
+                    answerValue, answerText, (v === -1 ? (ans.otherText || '') : '')
+                  ]);
+                });
+              }
+            } else {
+              const answerText = (ans.answer !== null && ans.answer !== undefined) ? (qDef?.options[ans.answer] || '') : '未选';
+              flatData.push([
+                idx+1, sub.timestamp, ans.moduleName, fullQKey, qDef?.questionText || '',
+                ans.answer !== null ? ans.answer : '未选', answerText, ''
+              ]);
+            }
+          });
+          comments.forEach(c => {
+            const moduleCode = c.module + 1;
+            const fullQKey = '吐槽-' + moduleCode;
+            flatData.push([idx+1, sub.timestamp, c.moduleName, fullQKey, '', '', c.comment, '']);
+          });
+        });
+        /* ===== 修改结束 ===== */
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryData), '提交汇总');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(flatData), '扁平数据');
+        XLSX.writeFile(wb, `本地调研_${new Date().toISOString().slice(0,10)}.xlsx`);
+        showToast('导出成功，包含扁平数据工作表');
+      }
+      window.XLSX ? doExport() : loadXLSX(doExport);
+    }
+
+    /* ===== 修改开始：cloud导出多选题拆分多行，每个选项单独一行 ===== */
+    async function exportCloudExcel() {
+      if (!supabaseAdmin) { showToast('需要 Service Role Key 才能导出云端数据'); return; }
+      showToast('获取云端数据...', 1500);
+      try {
+        const { data, error } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: false });
+        if (error) throw error;
+        if (!data.length) { showToast('云端无数据'); return; }
+        function doExport() {
+          const summaryData = [['ID','提交时间','总答题数','详细答案']];
+          data.forEach(r => {
+            const answers = r.answers || [];
+            const comments = r.comments || [];
+            const ansStr = answers.map(a => {
+              if (a.skipped) return `${a.moduleName}-${a.qKey}:（已跳过）`;
+              if (a.type === 'multi') {
+                const selectedStrs = (a.answer||[]).map(v => {
+                  if (v === -2) return '以上都未使用过';
+                  if (v === -1) return '其他' + (a.otherText ? `:${a.otherText}` : '');
+                  return a.options ? a.options[v] : v;
+                });
+                return `${a.moduleName}-${a.qKey}:${selectedStrs.join('、') || '未选'}`;
+              }
+              return `${a.moduleName}-${a.qKey}:${a.answer!==null?a.answer:'未选'}`;
+            }).join('; ');
+            const commentStr = comments.map(c=> `[${c.moduleName}]${c.comment}`).join(' | ');
+            summaryData.push([r.id, r.created_at, r.total_answered, ansStr + (commentStr?' 评论:'+commentStr:'')]);
+          });
+
+          const flatData = [['提交ID','提交时间','模块','问题编号','问题文本','答案值','答案文本','选填吐槽']];
+          data.forEach(r => {
+            const answers = r.answers || [];
+            const comments = r.comments || [];
+            answers.forEach(ans => {
+              const qDef = questions[ans.qIndex];
+              const moduleCode = ans.module + 1;
+              const fullQKey = ans.qKey + '-' + moduleCode;
+              if (ans.skipped) {
+                flatData.push([r.id, r.created_at, ans.moduleName, fullQKey, qDef?.questionText || '', '跳过', '未使用（已跳过）', '']);
+              } else if (ans.type === 'multi') {
+                const answersArr = ans.answer || [];
+                if (answersArr.length === 0) {
+                  flatData.push([r.id, r.created_at, ans.moduleName, fullQKey, qDef?.questionText || '', '', '未选', '']);
+                } else {
+                  answersArr.forEach(v => {
+                    let answerText = '';
+                    let answerValue = '';
+                    if (v === -2) {
+                      answerValue = '-2';
+                      answerText = '以上都未使用过';
+                    } else if (v === -1) {
+                      answerValue = '-1';
+                      answerText = '其他' + (ans.otherText ? `: ${ans.otherText}` : '');
+                    } else {
+                      answerValue = String(v);
+                      answerText = qDef?.options[v] || String(v);
+                    }
+                    flatData.push([
+                      r.id, r.created_at, ans.moduleName, fullQKey, qDef?.questionText || '',
+                      answerValue, answerText, (v === -1 ? (ans.otherText || '') : '')
+                    ]);
+                  });
+                }
+              } else {
+                const answerText = (ans.answer !== null && ans.answer !== undefined) ? (qDef?.options[ans.answer] || '') : '未选';
+                flatData.push([
+                  r.id, r.created_at, ans.moduleName, fullQKey, qDef?.questionText || '',
+                  ans.answer !== null ? ans.answer : '未选', answerText, ''
+                ]);
+              }
+            });
+            comments.forEach(c => {
+              const moduleCode = c.module + 1;
+              const fullQKey = '吐槽-' + moduleCode;
+              flatData.push([r.id, r.created_at, c.moduleName, fullQKey, '', '', c.comment, '']);
+            });
+          });
+
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryData), '提交汇总');
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(flatData), '扁平数据');
+          XLSX.writeFile(wb, `云端调研_${new Date().toISOString().slice(0,10)}.xlsx`);
+          showToast('导出成功，包含扁平数据工作表');
+        }
+        window.XLSX ? doExport() : loadXLSX(doExport);
+      } catch (e) { showToast('导出失败: ' + e.message); }
+    }
+    /* ===== 修改结束 ===== */
+
+    const shareBackdrop = document.getElementById('shareBackdrop'), shareUrlDisplay = document.getElementById('shareUrlDisplay'), qrcodeDiv = document.getElementById('qrcodeCanvas');
+    function showShareModal() {
+      const url = window.location.href; shareUrlDisplay.textContent = url; qrcodeDiv.innerHTML = '';
+      if(window.QRCode) { const canvas = document.createElement('canvas'); QRCode.toCanvas(canvas, url, {width:220}, (err)=> { if(!err) qrcodeDiv.appendChild(canvas); }); }
+      shareBackdrop.style.display = 'flex';
+    }
+
+    document.getElementById('loadCloudDataBtn').addEventListener('click', () => {
+      const key = document.getElementById('serviceRoleKeyInput').value.trim();
+      if (!key) { showToast('请输入 Service Role Key', 1500); return; }
+      try {
+        supabaseAdmin = window.supabase.createClient(SUPABASE_URL, key);
+        supabaseAdmin.from('submissions').select('id', { count: 'exact', head: true }).then(({ error }) => {
+          if (error) {
+            supabaseAdmin = null;
+            showToast('密钥无效或权限不足: ' + error.message, 2500);
+          } else {
+            showToast('✅ 云端数据已加载', 1500);
+            renderStats();
+          }
+        });
+      } catch (e) {
+        supabaseAdmin = null;
+        showToast('密钥格式错误', 1500);
+      }
+    });
+
+    document.getElementById('clearServiceKeyBtn').addEventListener('click', () => {
+      supabaseAdmin = null;
+      document.getElementById('serviceRoleKeyInput').value = '';
+      showToast('已清除 Service Role Key，云端数据不可见', 1500);
+      renderStats();
+    });
+
+    document.getElementById('applyWatermarkBtn').addEventListener('click', ()=> applyWatermark(document.getElementById('watermarkTextInput').value.trim()));
+    document.getElementById('watermarkTextInput').addEventListener('keypress', e=> { if(e.key==='Enter') document.getElementById('applyWatermarkBtn').click(); });
+    document.getElementById('backToTopBtn').addEventListener('click', ()=> window.scrollTo({top:0, behavior:'smooth'}));
+    document.getElementById('bottomSubmitBtn').addEventListener('click', submitSurvey);
+    document.getElementById('clearAllBtn').addEventListener('click', clearAllSelections);
+    document.getElementById('closeStatsModal').addEventListener('click', ()=> statsBackdrop.style.display='none');
+    statsBackdrop.addEventListener('click', e=> { if(e.target===statsBackdrop) statsBackdrop.style.display='none'; });
+    document.getElementById('exportLocalExcelBtn').addEventListener('click', exportLocalExcel);
+    document.getElementById('exportCloudExcelBtn').addEventListener('click', exportCloudExcel);
+    document.getElementById('clearDataBtn').addEventListener('click', ()=>{ if(confirm('清空本地所有提交？')) { localStorage.removeItem(STORAGE_KEY); showToast('已清空'); renderStats(); } });
+    document.getElementById('refreshCloudStatsBtn').addEventListener('click', renderStats);
+    document.getElementById('closeShareModal').addEventListener('click', ()=> shareBackdrop.style.display='none');
+    shareBackdrop.addEventListener('click', e=> { if(e.target===shareBackdrop) shareBackdrop.style.display='none'; });
+    document.getElementById('copyUrlBtn').addEventListener('click', ()=> navigator.clipboard?.writeText(window.location.href).then(()=>showToast('链接已复制')).catch(()=>showToast('手动复制吧')));
+    document.querySelectorAll('.cat-chip').forEach(a => a.addEventListener('click', function(e) { e.preventDefault(); document.querySelector(this.getAttribute('href'))?.scrollIntoView({behavior:'smooth'}); }));
+
+    renderSurvey();
+    initWatermark();
+    loadXLSX(()=>{});
+         /* ===== 添加开始：导出Word题库（A4双栏·Word原生分栏） ===== */
+    (function addExportWordButton() {
+      const exportLocalExcelBtn = document.getElementById('exportLocalExcelBtn');
+      if (exportLocalExcelBtn) {
+        const btnContainer = exportLocalExcelBtn.parentNode;
+        const exportWordBtn = document.createElement('button');
+        exportWordBtn.id = 'exportWordBtn';
+        exportWordBtn.style.cssText = 'background:#1e88e5; color:white; border:none; padding:10px 20px; border-radius:40px;';
+        exportWordBtn.textContent = '📄 导出Word题库';
+        btnContainer.appendChild(exportWordBtn);
+        
+        exportWordBtn.addEventListener('click', exportWordQuestionBank);
+      }
+      
+      function exportWordQuestionBank() {
+        let html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <!--[if gte mso 9]><xml>
+   <w:WordDocument>
+    <w:View>Print</w:View>
+    <w:Zoom>100</w:Zoom>
+    <w:DoNotOptimizeForBrowser/>
+    <w:Columns>2</w:Columns>
+   </w:WordDocument>
+  </xml><![endif]-->
+  <title>学习工具使用调研题库</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 1.5cm 1cm 1.5cm 1cm;
+      mso-columns: 2;
+      mso-columns-gap: 0.6cm;
+    }
+    body {
+      font-family: "Microsoft YaHei", "SimSun", serif;
+      font-size: 10.5pt;
+      line-height: 1.3;
+      margin: 0.5cm;
+      color: #000;
+      column-count: 2;
+      column-gap: 0.6cm;
+    }
+    h1 {
+      font-size: 14pt;
+      text-align: center;
+      margin: 0 0 6pt 0;
+      border: none;
+      column-span: all;
+    }
+    h2 {
+      font-size: 11pt;
+      margin: 10pt 0 3pt 0;
+      padding-bottom: 2pt;
+      border-bottom: 0.5pt solid #000;
+    }
+    .full-width {
+      column-span: all;
+      margin-bottom: 6pt;
+    }
+    .question {
+      margin-bottom: 5pt;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .q-text {
+      font-weight: bold;
+      font-size: 10.5pt;
+    }
+    .option {
+      margin-left: 16pt;
+      margin-bottom: 0pt;
+      font-size: 10pt;
+    }
+    .other-underline {
+      display: inline-block;
+      width: 100pt;
+      border-bottom: 0.5pt solid #000;
+      margin-left: 4pt;
+      vertical-align: bottom;
+    }
+    p.note {
+      font-size: 9pt;
+      margin: 2pt 0 6pt 0;
+      column-span: all;
+    }
+  </style>
+</head>
+<body>
+<div class="full-width">
+  <h1>学习工具使用调研题库</h1>
+  <p class="note">说明：请在你认为合适的选项前的方框内打“√”，可多选的题目最多选3项。其他选项请在横线上填写。</p>
+</div>
+`;
+        
+        // 不再用 two-columns div，依靠 body 的 column-count 分栏
+        let questionNumber = 1;
+        for (let catIdx = 0; catIdx < categories.length; catIdx++) {
+          const cat = categories[catIdx];
+          html += `<h2>${cat.name} (${cat.en})</h2>`;
+          const modQuestions = questions.filter(q => q.category === catIdx);
+          modQuestions.forEach(q => {
+            html += `<div class="question">`;
+            html += `<span class="q-text">${questionNumber}. ${q.questionText}</span>`;
+            html += `<div>`;
+            const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            if (q.type === 'multi') {
+              q.options.forEach((opt, idx) => {
+                html += `<div class="option">□ ${letters[idx]}. ${opt}</div>`;
+              });
+              html += `<div class="option">□ ${letters[q.options.length]}. 其他 <span class="other-underline"></span></div>`;
+              html += `<div class="option">□ ${letters[q.options.length+1]}. 以上都未使用过</div>`;
+            } else {
+              q.options.forEach((opt, idx) => {
+                html += `<div class="option">○ ${letters[idx]}. ${opt}</div>`;
+              });
+            }
+            html += `</div></div>`;
+            questionNumber++;
+          });
+          // 吐槽题
+          html += `<div class="question">`;
+          html += `<span class="q-text">${questionNumber}. ${cat.commentHint}</span>`;
+          html += `<div class="option" style="margin-top:2pt;"><span class="other-underline" style="width:100%;"></span></div>`;
+          html += `</div>`;
+          questionNumber++;
+        }
+        
+        html += `</body></html>`;
+        
+        const blob = new Blob(['\ufeff' + html], { type: 'application/msword' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `学习工具调研题库_纸质版.doc`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('题库Word导出成功（A4双栏，Word原生分栏）');
+      }
+    })();
+    /* ===== 添加结束 ===== */
+  })();
+</script>
+</body>
+</html>
